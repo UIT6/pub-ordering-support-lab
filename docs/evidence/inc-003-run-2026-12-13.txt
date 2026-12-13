@@ -1,0 +1,44 @@
+# Incident 3 run, 2026-12-13, EC2 t4g.small in eu-north-1, 12 GB root disk. IPs masked.
+
+[ec2-user lab]$ LAB_ALLOW_DISK_FILL=1 lab/faults/03-disk-full.sh inject
+[2026-12-13T18:28:52Z] filling / with 7253 MB at /var/tmp/lab-disk-filler.img
+/dev/nvme0n1p1   12G   12G   21M 100% /
+
+## Laptop
+% scripts/smoke_test.sh <instance-ip>
+1. Waiting for Tabs and the order stub to be ready...
+2. Placing two orders for table 1...
+   (no output; the request hangs)
+
+## Instance: scripts/diagnose.sh (18:29:39)
+disk /: 100% used, 21M free
+memory: 793 MB used of 1840 MB
+all 6 containers running; postgres, rabbitmq, tabs healthy
+/health 200, /ready 200 {"rabbitmq":true,"database":true,"workers":true}
+queues: tabs.ordering-events 0, dlq 0
+recent errors: none
+
+## Email, 18:31:01 UTC
+ALARM: "pub-lab-disk-85" ... Threshold Crossed: 2 datapoints [99.836 (18:30:00), 99.836 (18:29:00)]
+were greater than the threshold (85.0).
+
+## Instance
+[ec2-user lab]$ docker compose exec rabbitmq rabbitmq-diagnostics alarms
+Free disk space alarm on node rabbit@ad95ddb4200c
+
+[ec2-user lab]$ lab/faults/03-disk-full.sh recover
+[2026-12-13T18:32:52Z] largest items under /var (to show how the culprit is found):
+8.7G /var
+7.1G /var/tmp
+1.4G /var/lib
+   (script stopped here; the filler was NOT deleted; see RCA-003)
+
+[ec2-user lab]$ sudo rm -f /var/tmp/lab-disk-filler.img
+
+## Laptop: the hanging smoke test then completed by itself
+3. Opening the bill...  total: 2650 cents
+4. Settling the bill...  payment status: succeeded
+PASS
+
+## Email, 18:43:01 UTC
+OK: "pub-lab-disk-85" ... 1 datapoint [40.45 (18:42:00)] was not greater than the threshold (85.0).
