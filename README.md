@@ -74,6 +74,13 @@ Copy `.env.example` to `.env` and change the passwords before running anywhere o
 Fault scripts: `lab/faults/` (each states its hypothesis first). First-response checks: `scripts/diagnose.sh`.
 Backups: `scripts/backup_db.sh` and `scripts/restore_db.sh`. Write-ups: `docs/`.
 
+## Example: the disk-full incident in CloudWatch
+
+![CloudWatch disk_used_percent for the lab instance: steady around 40%, jumping to 100% at 18:29 when the disk was filled, and back to 40% at 18:42](docs/evidence/inc-003-cloudwatch-disk.png)
+
+The alarm fired after two minutes above 85% and cleared after the clean-up. During the outage every
+application health check stayed green; see [RCA-003](docs/rca/RCA-003.md) for why.
+
 ## Cost control
 
 The AWS part runs on one small instance for a few short sessions and is deleted afterwards.
