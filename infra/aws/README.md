@@ -1,6 +1,6 @@
 # AWS part of the lab
 
-Run these in **AWS CloudShell** (console, top bar, region *Europe (Ireland) eu-west-1*).
+Run these in **AWS CloudShell** (console, top bar). The scripts use the region CloudShell is in; the lab was run in eu-north-1 (Stockholm), because the new account was not allowed to use eu-west-1.
 CloudShell is already signed in, so no access keys are created or stored anywhere.
 
 ```bash

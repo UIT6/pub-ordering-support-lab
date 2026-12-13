@@ -1,4 +1,6 @@
-# Settings shared by the AWS lab scripts. Run the scripts in AWS CloudShell (eu-west-1).
+# Settings shared by the AWS lab scripts. Run them in AWS CloudShell: they use CloudShell's
+# current region (AWS_REGION). Some new accounts only allow certain regions; the first
+# lab run used eu-north-1 (Stockholm) because eu-west-1 was blocked for that account.
 set -euo pipefail
 export AWS_REGION="${AWS_REGION:-eu-west-1}"
 export AWS_DEFAULT_REGION="$AWS_REGION"
