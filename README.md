@@ -56,6 +56,10 @@ scripts/smoke_test.sh          # places two orders, opens a bill and pays it -> 
 | http://localhost:15672 | RabbitMQ management (user `pub`) |
 | http://localhost:9090 | Prometheus |
 
+**Port already allocated?** Another stack is using 8101, 8104, 9090 or 15672 (for example the original
+team project). Stop it with `docker compose down` in its folder, or set `PROMETHEUS_PORT` in `.env`.
+`scripts/smoke_test.sh` would otherwise talk to the other stack's services.
+
 Copy `.env.example` to `.env` and change the passwords before running anywhere other than your laptop.
 
 ## Lab plan
@@ -67,7 +71,8 @@ Copy `.env.example` to `.env` and change the passwords before running anywhere o
 | 3 | Disk fills up; the database stops accepting writes | Linux diagnostics, CloudWatch alarm, safe clean-up |
 | 4 | Database lost; restore from backup | Scheduled backups, restore, verifying data after recovery |
 
-Status and write-ups: see `docs/`.
+Fault scripts: `lab/faults/` (each states its hypothesis first). First-response checks: `scripts/diagnose.sh`.
+Backups: `scripts/backup_db.sh` and `scripts/restore_db.sh`. Write-ups: `docs/`.
 
 ## Cost control
 
