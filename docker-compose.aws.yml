@@ -1,0 +1,14 @@
+# Extra settings for the EC2 lab: send container logs to CloudWatch Logs.
+# Used as: docker compose -f docker-compose.yml -f docker-compose.aws.yml up -d
+x-cloudwatch: &cloudwatch
+  driver: awslogs
+  options:
+    awslogs-region: ${AWS_REGION:-eu-west-1}
+    awslogs-group: /pub-lab/app
+    tag: "{{.Name}}"
+
+services:
+  tabs: { logging: *cloudwatch }
+  tabs-worker: { logging: *cloudwatch }
+  order-stub: { logging: *cloudwatch }
+  postgres: { logging: *cloudwatch }
