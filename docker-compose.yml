@@ -1,0 +1,106 @@
+# Standalone Tabs & Payments stack for the support lab.
+# One command: docker compose up -d --build
+# Sized to run on a 2 GB machine (laptop or a small EC2 instance).
+
+x-tabs-env: &tabs-env
+  PUB_ID: pub-1
+  RABBITMQ_URL: amqp://${RABBITMQ_USER:-pub}:${RABBITMQ_PASS:-pub-local-dev}@rabbitmq:5672/
+  PGHOST: postgres
+  PGDATABASE: tabs
+  PGUSER: tabs_app
+  PGPASSWORD: ${TABS_DB_PASSWORD:-tabs-local-dev}
+  TABLE_COUNT: 40
+  ORDERING_URL: http://order-stub:8000
+  PROVIDER_URL: http://tabs:8000/simulated-provider
+  PROVIDER_WEBHOOK_URL: http://tabs:8000/webhooks/provider
+  PROVIDER_WEBHOOK_SECRET: ${PROVIDER_WEBHOOK_SECRET:-tabs-webhook-local-dev}
+
+services:
+  postgres:
+    image: postgres:17.12-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-pub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pub-local-dev}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    volumes: [postgres-data:/var/lib/postgresql/data]
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-pub}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-pub-local-dev}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    ports: ["127.0.0.1:15672:15672"]
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+
+  tabs-db-init:
+    image: postgres:17.12-bookworm
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-pub}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-pub-local-dev}
+      TABS_DB_PASSWORD: ${TABS_DB_PASSWORD:-tabs-local-dev}
+    entrypoint: ["sh", "/bootstrap/scripts/bootstrap_db.sh"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    volumes:
+      - ./services/tabs/scripts:/bootstrap/scripts:ro
+      - ./services/tabs/migrations:/bootstrap/migrations:ro
+
+  tabs:
+    build: ./services/tabs
+    restart: unless-stopped
+    environment: *tabs-env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      tabs-db-init: { condition: service_completed_successfully }
+    ports: ["8104:8000"]
+
+  tabs-worker:
+    build: ./services/tabs
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment: *tabs-env
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      tabs-db-init: { condition: service_completed_successfully }
+
+  order-stub:
+    build: ./services/order-stub
+    restart: unless-stopped
+    environment:
+      PUB_ID: pub-1
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-pub}:${RABBITMQ_PASS:-pub-local-dev}@rabbitmq:5672/
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+    ports: ["8101:8000"]
+    volumes: [order-stub-data:/data]
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=3d"]
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  order-stub-data:
