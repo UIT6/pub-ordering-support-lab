@@ -26,6 +26,8 @@ DB_PATH = os.getenv("ORDER_STUB_DB", "/data/orders.db")
 
 logging.basicConfig(level="INFO", format='{"service":"order-stub","msg":"%(message)s"}')
 log = logging.getLogger("order-stub")
+# pika logs every connection open/close at INFO, including "error=None"; keep only real problems.
+logging.getLogger("pika").setLevel(logging.WARNING)
 
 MENU = {
     "lager": ("b2029bc4-157c-4c25-97b5-28f4b003ed60", "House Lager (Pint)", 600),

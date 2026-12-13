@@ -28,4 +28,4 @@ pg psql -X -U "$PGADMIN" -d tabs -At -c "SELECT 'connections: ' || count(*) FROM
 pg psql -X -U "$PGADMIN" -d tabs -At -c "SELECT status || ': ' || count(*) FROM payments GROUP BY status" 2>&1 | head -6
 
 section "Recent errors (last 10 min)"
-docker compose logs --since 10m --no-color 2>/dev/null | grep -Ei '"level": ?"(ERROR|CRITICAL)"|error|panic|fatal' | tail -15 || true
+docker compose logs --since 10m --no-color 2>/dev/null | grep -E '"level": ?"(ERROR|CRITICAL)"|ERROR|FATAL|PANIC|Traceback' | tail -15 || true
