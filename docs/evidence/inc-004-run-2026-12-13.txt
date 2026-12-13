@@ -1,0 +1,75 @@
+euit@euitdeMacBook-Air pub-ordering-support-lab % lab/faults/04-database-lost.sh inject
+scripts/diagnose.sh
+[2026-12-13T16:10:25Z] taking a backup first (in real life this is the scheduled hourly backup)
+[2026-12-13T16:10:25Z] backup written: backups/tabs-20261213T161025Z.dump (   23069 bytes)
+[2026-12-13T16:10:25Z] placing an order for table 21 AFTER the backup
+[2026-12-13T16:10:28Z] simulating the mistake: DROP DATABASE tabs
+DROP DATABASE
+[2026-12-13T16:10:29Z] fault injected. Investigate with scripts/diagnose.sh
+
+== Host ==
+16:10  up 28 days, 19:12, 2 users, load averages: 2.32 3.08 3.41
+disk /: 3% used, 672Gi free
+
+== Containers ==
+SERVICE       STATE     STATUS
+order-stub    running   Up 3 minutes
+postgres      running   Up 7 minutes (healthy)
+prometheus    running   Up 10 minutes
+rabbitmq      running   Up 20 minutes (healthy)
+tabs          running   Up 14 minutes (healthy)
+tabs-worker   running   Up 2 minutes
+
+== Endpoints ==
+http://localhost:8104/health       200 {"status":"ok"}
+http://localhost:8104/ready        503 {"ready":false,"checks":{"rabbitmq":true,"database":false}}
+http://localhost:8101/health       200 {"status":"ok"}
+
+== RabbitMQ queues (name / messages waiting / consumers) ==
+name                      messages  consumers
+tabs.ordering-events      0         0
+tabs.ordering-events.dlq  0         0
+
+== Database ==
+psql: error: connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: FATAL:  database "tabs" does not exist
+psql: error: connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: FATAL:  database "tabs" does not exist
+
+== Recent errors (last 10 min) ==
+postgres-1    | 2026-12-13 16:10:29.040 UTC [4368] FATAL:  database "tabs" does not exist
+postgres-1    | 2026-12-13 16:10:29.043 UTC [4369] FATAL:  database "tabs" does not exist
+postgres-1    | 2026-12-13 16:10:29.207 UTC [4370] FATAL:  database "tabs" does not exist
+postgres-1    | 2026-12-13 16:10:29.287 UTC [4371] FATAL:  database "tabs" does not exist
+postgres-1    | 2026-12-13 16:10:29.302 UTC [4372] FATAL:  database "tabs" does not exist
+postgres-1    | 2026-12-13 16:10:29.931 UTC [4379] FATAL:  database "tabs" does not exist
+postgres-1    | 2026-12-13 16:10:30.075 UTC [4386] FATAL:  database "tabs" does not exist
+tabs-worker-1   | {"ts": "2026-12-13 16:10:29,042", "level": "ERROR", "service": "tabs", "pub_id": "pub-1", "msg": "recovery worker reconnecting"}
+tabs-worker-1   | {"ts": "2026-12-13 16:10:29,114", "level": "ERROR", "service": "tabs", "pub_id": "pub-1", "msg": "consumer worker reconnecting"}
+tabs-worker-1   | {"ts": "2026-12-13 16:10:29,304", "level": "ERROR", "service": "tabs", "pub_id": "pub-1", "msg": "webhooks worker reconnecting"}
+tabs-worker-1   | {"ts": "2026-12-13 16:10:29,362", "level": "ERROR", "service": "tabs", "pub_id": "pub-1", "msg": "relay worker reconnecting"}
+euit@euitdeMacBook-Air pub-ordering-support-lab % lab/faults/04-database-lost.sh recover
+[2026-12-13T16:10:36Z] checking the backup can be read
+[2026-12-13T16:10:36Z] stopping tabs and tabs-worker so nothing writes during the restore
+[+] stop 2/2
+ ✔ Container pub-ordering-support-lab-tabs-1        Stopped                                       0.4s
+ ✔ Container pub-ordering-support-lab-tabs-worker-1 Stopped                                       3.1s
+[+] run 1/1
+ ✔ Container pub-ordering-support-lab-postgres-1 Running                    0.0s
+Container pub-ordering-support-lab-postgres-1 Waiting 
+Container pub-ordering-support-lab-postgres-1 Healthy 
+Container pub-ordering-support-lab-tabs-db-init-run-b16e7fa780a2 Creating 
+Container pub-ordering-support-lab-tabs-db-init-run-b16e7fa780a2 Created 
+NOTICE:  relation "schema_migrations" already exists, skipping
+NOTICE:  relation "schema_migrations" already exists, skipping
+[2026-12-13T16:10:40Z] replacing the tabs database
+DROP DATABASE
+[+] start 5/5
+ ✔ Container pub-ordering-support-lab-postgres-1     Healthy                                      0.5s
+ ✔ Container pub-ordering-support-lab-tabs-db-init-1 Exited                                       0.6s
+ ✔ Container pub-ordering-support-lab-rabbitmq-1     Healthy                                      0.5s
+ ✔ Container pub-ordering-support-lab-tabs-1         Started                                      0.1s
+ ✔ Container pub-ordering-support-lab-tabs-worker-1  Started                                      0.2s
+[2026-12-13T16:10:42Z] restored from backups/tabs-20261213T161025Z.dump
+tabs: 2, payments: 1, latest payment: 2026-12-13 16:00:13.655013+00
+[2026-12-13T16:10:45Z] settling table 21: the post-backup order should be recovered from the order stub
+  payment succeeded, amount 1300 cents (expect 1300)
+euit@euitdeMacBook-Air pub-ordering-support-lab % 
