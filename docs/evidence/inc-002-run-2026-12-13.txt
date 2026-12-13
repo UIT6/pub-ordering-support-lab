@@ -1,0 +1,45 @@
+[2026-12-13T16:06:41Z] stopping tabs-worker
+[+] stop 1/1
+ ✔ Container pub-ordering-support-lab-tabs-worker-1 Stopped                                       3.1s
+[2026-12-13T16:06:44Z] placing 3 orders for table 12 while the worker is down
+[2026-12-13T16:06:44Z] fault injected. Now investigate as if a customer reported a missing order:
+[2026-12-13T16:06:44Z]   scripts/diagnose.sh ; curl -s http://localhost:8104/tables/12/tab
+
+== Host ==
+16:07  up 28 days, 19:10, 2 users, load averages: 2.65 3.61 3.64
+disk /: 3% used, 672Gi free
+
+== Containers ==
+SERVICE      STATE     STATUS
+order-stub   running   Up About a minute
+postgres     running   Up 4 minutes (healthy)
+prometheus   running   Up 7 minutes
+rabbitmq     running   Up 18 minutes (healthy)
+tabs         running   Up 11 minutes (healthy)
+
+== Endpoints ==
+http://localhost:8104/health       200 {"status":"ok"}
+http://localhost:8104/ready        503 {"ready":false,"checks":{"rabbitmq":true,"database":true,"workers":false}}
+http://localhost:8101/health       200 {"status":"ok"}
+
+== RabbitMQ queues (name / messages waiting / consumers) ==
+name                      messages  consumers
+tabs.ordering-events      3         0
+tabs.ordering-events.dlq  0         0
+
+== Database ==
+connections: 6
+succeeded: 1
+
+== Recent errors (last 10 min) ==
+{"id":"3958cf41-3740-4b1c-8567-1637b727eb60","table_id":"12","status":"open","created_at":"2026-12-13T16:03:21.160068Z","closed_at":null,"currency":"EUR","total":2700,"orders":[{"order_id":"0c657004-7c20-40f0-ad56-e9b466a692c3","amount":600,"items":[{"quantity":1,"item_name":"House Lager (Pint)","unit_price":600,"menu_item_id":"b2029bc4-157c-4c25-97b5-28f4b003ed60"}],"cancelled":false,"reason":null},{"order_id":"62bdbc2b-9d52-470a-b66b-f8f9b17772cc","amount":650,"items":[{"quantity":1,"item_name":"Stout (Pint)","unit_price":650,"menu_item_id":"5a1c3e0f-2b7d-4f8e-9c61-0d4a7b2e9f13"}],"cancelled":false,"reason":null},{"order_id":"7c288649-2fd9-4401-b5f0-fe3f1ab3c997","amount":1450,"items":[{"quantity":1,"item_name":"Fish & Chips","unit_price":1450,"menu_item_id":"e5d0f3b8-6a1c-4d27-b0f4-2c8e71a59c17"}],"cancelled":false,"reason":null}],"payments":[],"refunds":[]}
+$ lab/faults/02-worker-stopped.sh recover
+[2026-12-13T16:08:27Z] starting tabs-worker
+[+] start 4/4
+ ✔ Container pub-ordering-support-lab-postgres-1     Healthy                                      0.5s
+ ✔ Container pub-ordering-support-lab-tabs-db-init-1 Exited                                       0.6s
+ ✔ Container pub-ordering-support-lab-rabbitmq-1     Healthy                                      0.5s
+ ✔ Container pub-ordering-support-lab-tabs-worker-1  Started                                      0.1s
+[2026-12-13T16:08:31Z] ready: {"ready":true,"checks":{"rabbitmq":true,"database":true,"workers":true}}
+[2026-12-13T16:08:31Z] bill for table 12 (expect 3 orders, total 2700 cents on top of anything earlier):
+  orders: 6, total: 5400
