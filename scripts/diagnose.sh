@@ -20,12 +20,8 @@ for url in "http://$HOST:8104/health" "http://$HOST:8104/ready" "http://$HOST:81
   printf '%-34s %s %s\n' "$url" "${code:-000}" "$(head -c 160 /tmp/diag_body 2>/dev/null)"
 done
 
-section "RabbitMQ queues (messages waiting / consumers)"
-curl -s --max-time 3 -u "$RMQ_USER:$RMQ_PASS" "http://$HOST:15672/api/queues" \
-  | python3 -c "import sys,json
-try:
-    for q in json.load(sys.stdin): print(f\"{q['name']:<34} {q.get('messages',0):>6} msgs  {q.get('consumers',0)} consumers\")
-except Exception as e: print('management API unavailable:', e)"
+section "RabbitMQ queues (name / messages waiting / consumers)"
+docker compose exec -T rabbitmq rabbitmqctl list_queues -q name messages consumers 2>&1 | column -t
 
 section "Database"
 pg psql -X -U "$PGADMIN" -d tabs -At -c "SELECT 'connections: ' || count(*) FROM pg_stat_activity" 2>&1 | head -2
