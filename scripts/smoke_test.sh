@@ -11,12 +11,13 @@ TABLE="${TABLE:-$(( (RANDOM % 30) + 1 ))}"
 json() { python3 -c "import sys,json; d=json.load(sys.stdin); print(d$1)"; }
 new_uuid() { python3 -c "import uuid; print(uuid.uuid4())"; }
 
-echo "1. Waiting for Tabs to be ready..."
-for _ in $(seq 1 30); do
-  if curl -fsS "$TABS/ready" >/dev/null 2>&1; then break; fi
+echo "1. Waiting for Tabs and the order stub to be ready..."
+for _ in $(seq 1 45); do
+  if curl -fsS "$TABS/ready" >/dev/null 2>&1 && curl -fsS "$ORDERS/health" >/dev/null 2>&1; then break; fi
   sleep 2
 done
 curl -fsS "$TABS/ready" >/dev/null || { echo "FAIL: $TABS/ready is not ready"; exit 1; }
+curl -fsS "$ORDERS/health" >/dev/null || { echo "FAIL: order stub not reachable at $ORDERS"; exit 1; }
 
 echo "2. Placing two orders for table $TABLE..."
 curl -fsS -X POST "$ORDERS/orders" -H 'Content-Type: application/json' \
