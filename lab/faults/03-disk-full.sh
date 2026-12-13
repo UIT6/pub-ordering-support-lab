@@ -24,7 +24,7 @@ case "${1:-}" in
     ;;
   recover)
     say "largest items under /var (to show how the culprit is found):"
-    sudo du -xh /var 2>/dev/null | sort -rh | head -5
+    sudo du -xh /var 2>/dev/null | sort -rh | head -5 || true   # head closes the pipe early; do not let pipefail stop the recovery
     sudo rm -f "$FILLER"
     df -h /
     say "disk freed; checking readiness"
