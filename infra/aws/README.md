@@ -29,3 +29,13 @@ Plan: two or three sessions of a few hours, pausing in between, then teardown.
 Expected total: a few US dollars. The USD 5 budget emails you well before that is exceeded.
 
 Never left running by these scripts: NAT gateways, load balancers, RDS, Elastic IPs.
+
+## Notes from the first run (2026-12-13)
+
+- **Region blocked by policy.** The new account's organisation policy (a service control policy)
+  denies EC2 in eu-west-1. CloudShell opened in eu-north-1, so the scripts created everything
+  there. The error message names the policy; the fix is to use an allowed region, not to work around it.
+- **Wrong IP.** The first smoke test used the laptop's public IP instead of the instance's and
+  timed out. The instance IP comes from `aws ec2 describe-instances`, not from checkip.
+- **Placeholders.** `<ip>` in instructions means "replace the whole thing including the brackets";
+  zsh treats `<` as a redirect.

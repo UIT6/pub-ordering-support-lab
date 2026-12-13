@@ -1,0 +1,26 @@
+# Incident 1 run, 2026-12-13, eu-north-1. Home IP and instance IP replaced with placeholders.
+
+## CloudShell
+aws $ ./fault-01-sg-blocked.sh inject
+  "RevokedSecurityGroupRules": [ { "GroupId": "sg-0c4585e43a7b6ec83", "IsEgress": false,
+    "IpProtocol": "tcp", "FromPort": 8104, "ToPort": 8104, "CidrIpv4": "<my-ip>/32" } ]
+[18:23:24] rule for 8104 from <my-ip> removed.
+
+## Laptop
+% curl -v --max-time 10 http://<instance-ip>:8104/ready
+*   Trying <instance-ip>:8104...
+* Connection timed out after 10005 milliseconds
+curl: (28) Connection timed out after 10005 milliseconds
+% curl -s http://<instance-ip>:8101/health
+{"status":"ok"}
+
+## On the instance (Session Manager, no SSH)
+aws $ aws ssm start-session --target i-0048cc67cf5334f57
+sh-5.2$ curl -s localhost:8104/ready
+{"ready":true,"checks":{"rabbitmq":true,"database":true,"workers":true}}
+
+## CloudShell
+aws $ ./fault-01-sg-blocked.sh recover
+[18:24:17] rule restored
+|  <my-ip>/32 | 8104 |
+|  <my-ip>/32 | 8101 |
