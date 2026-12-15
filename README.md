@@ -20,6 +20,8 @@ simulated payment provider:
 - a persisted state for every step (`preparing → pending → captured → succeeded`),
 - retries with backoff and a circuit breaker around the provider,
 - HMAC-signed provider webhooks with replay protection and deduplication,
+- an optional **Stripe test-mode** provider: PaymentIntents and Refunds with idempotency keys, and
+  Stripe-signed webhooks verified with the official SDK ([setup](services/tabs/README.md#stripe-test-mode)),
 - RabbitMQ consumers that are idempotent, with a dead-letter queue,
 - `/health`, `/ready` and Prometheus `/metrics`, and JSON logs.
 

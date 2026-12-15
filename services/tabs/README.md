@@ -131,6 +131,48 @@ Consumers must declare their queues and bind before events are published, dedupl
 `message_id`, and accept additional fields. Head-office subscription needs its owner's
 integration. Publisher confirms precede marking rows published, so replay is possible.
 
+## Stripe test mode
+
+Set `PAYMENT_PROVIDER=stripe` to charge through Stripe's **test mode** instead of the
+simulator. Nothing else in the settlement saga changes: the same pending -> captured
+state machine, recovery worker and circuit breaker apply.
+
+| Step | What Tabs does |
+|---|---|
+| Charge | `PaymentIntent.create` (EUR, confirmed, `metadata.payment_id`) with idempotency key `tabs-charge-<payment id>`. The `pi_...` ID is stored in `payments.provider_ref`; later retries read that PaymentIntent instead of creating one. |
+| Decline | A `card_declined` error fails the payment and reopens the tab, like a simulated decline. |
+| Refund | `Refund.create` against the stored PaymentIntent with key `tabs-refund-<refund id>`. A `pending` refund stays pending until the webhook or recovery worker sees it finish. |
+| Webhook | `POST /webhooks/stripe` verifies `Stripe-Signature` with `stripe.Webhook.construct_event` (5-minute tolerance), rejects live-mode events, records each `evt_...` ID once, and applies `payment_intent.succeeded`, `payment_intent.payment_failed` and `refund.*` through the same code as the simulated provider's webhook. |
+
+Safety: only `sk_test_`/`rk_test_` keys are accepted; card data never reaches Tabs.
+The `simulate` field picks Stripe's test PaymentMethods: `success` -> `pm_card_visa`,
+`decline` -> `pm_card_chargeDeclined` (other values behave like `success`).
+Stripe's minimum charge is EUR 0.50; a fully cancelled bill (amount 0) is not sent.
+
+Run it locally:
+
+```bash
+# 1. Test API key from https://dashboard.stripe.com/test/apikeys
+export PAYMENT_PROVIDER=stripe STRIPE_SECRET_KEY=sk_test_...
+# 2. Forward test webhooks to pub-1 Tabs; this prints the whsec_ secret
+stripe listen --forward-to localhost:8104/webhooks/stripe \
+  --events payment_intent.succeeded,payment_intent.payment_failed,refund.created,refund.updated,refund.failed
+export STRIPE_WEBHOOK_SECRET=whsec_...
+# 3. Restart Tabs with the new environment, then settle a bill as usual
+docker compose up -d --force-recreate tabs tabs-worker
+scripts/smoke_test.sh   # places orders and pays the bill, now through Stripe
+```
+
+The charge then appears under Payments in the Stripe test dashboard, and the
+`stripe listen` window shows each webhook and Tabs' response.
+
+Offline tests (fake Stripe API, real signature checks):
+
+```bash
+RUN_TABS_WEBHOOK_TESTS=1 PGHOST=localhost PGDATABASE=tabs_webhook_test \
+    python -m unittest tests.test_stripe -v
+```
+
 ## Simulated provider and fault injection
 
 `POST /simulated-provider/charges` and `/simulated-provider/refunds` provide local,

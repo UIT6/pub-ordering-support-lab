@@ -13,6 +13,7 @@ from .db import connect
 from .gateway import call, Unavailable, Rejected
 from .ledger import lock_table, reconcile, queue_event, assign_pending
 from .webhooks import apply_refund_outcome
+from . import stripe_provider
 
 logger = logging.getLogger("tabs")
 
@@ -137,16 +138,19 @@ def _advance_payment(payment_id):
             fail_preparation(payment)
             raise
     if payment["status"] == "pending":
-        receipt = call(
-            "provider",
-            "POST",
-            "/charges",
-            {
-                "id": str(payment_id),
-                "amount": payment["amount"],
-                "simulate": payment["simulate"],
-            },
-        )
+        if stripe_provider.enabled():
+            receipt = stripe_provider.charge(payment)
+        else:
+            receipt = call(
+                "provider",
+                "POST",
+                "/charges",
+                {
+                    "id": str(payment_id),
+                    "amount": payment["amount"],
+                    "simulate": payment["simulate"],
+                },
+            )
         if receipt.get("status") not in ("succeeded", "declined"):
             raise Unavailable("invalid_provider_response")
         state = "captured" if receipt["status"] == "succeeded" else "declined"
@@ -200,17 +204,20 @@ def advance_refund(refund_id):
                 ).fetchone()
             if refund["status"] != "pending":
                 return
-            receipt = call(
-                "provider",
-                "POST",
-                "/refunds",
-                {
-                    "id": str(refund_id),
-                    "amount": refund["amount"],
-                    "reference": str(refund["payment_id"]),
-                    "simulate": refund["simulate"],
-                },
-            )
+            if stripe_provider.enabled():
+                receipt = stripe_provider.refund(refund)
+            else:
+                receipt = call(
+                    "provider",
+                    "POST",
+                    "/refunds",
+                    {
+                        "id": str(refund_id),
+                        "amount": refund["amount"],
+                        "reference": str(refund["payment_id"]),
+                        "simulate": refund["simulate"],
+                    },
+                )
             if receipt.get("status") not in ("succeeded", "declined"):
                 raise Unavailable("invalid_provider_response")
             succeeded = receipt["status"] == "succeeded"

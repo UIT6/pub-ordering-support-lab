@@ -228,44 +228,61 @@ async def receive(request: Request):
 
 def apply_event(event: Event):
     data = event.data
-    payment_to_finish = None
-    with connect() as conn:
-        if event.type.startswith("charge."):
-            row = conn.execute(
-                "SELECT * FROM payments WHERE id=%s FOR UPDATE", (data.operation_id,)
-            ).fetchone()
-        else:
-            row = conn.execute(
-                "SELECT * FROM refunds WHERE id=%s FOR UPDATE", (data.operation_id,)
-            ).fetchone()
-        # 404 is not recorded, so a webhook that overtakes our own commit is retried.
-        if row is None:
-            reject("unknown_operation", 404, "unknown_operation")
-        if row["amount"] != data.amount:
-            logger.warning(
-                "webhook amount mismatch", extra={"payment_id": str(data.operation_id)}
-            )
-            reject("amount_mismatch", 409, "amount_mismatch")
-        inserted = conn.execute(
+
+    def record(conn):
+        return conn.execute(
             """INSERT INTO received_webhook_events(event_id,event_type,operation_id)
             VALUES (%s,%s,%s) ON CONFLICT DO NOTHING RETURNING event_id""",
             (event.id, event.type, data.operation_id),
         ).fetchone()
-        if not inserted:
+
+    return apply_outcome(
+        "charge" if event.type.startswith("charge.") else "refund",
+        data.operation_id,
+        data.amount,
+        data.status == "succeeded",
+        record,
+    )
+
+
+def apply_outcome(kind, operation_id, amount, succeeded, record_event):
+    """Apply one verified provider outcome. Shared by the simulated provider's
+    webhook and the Stripe webhook.
+
+    record_event(conn) stores the provider's event ID and returns a falsy value
+    if it was already stored, which makes redelivery a no-op.
+    """
+    payment_to_finish = None
+    with connect() as conn:
+        if kind == "charge":
+            row = conn.execute(
+                "SELECT * FROM payments WHERE id=%s FOR UPDATE", (operation_id,)
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT * FROM refunds WHERE id=%s FOR UPDATE", (operation_id,)
+            ).fetchone()
+        # 404 is not recorded, so a webhook that overtakes our own commit is retried.
+        if row is None:
+            reject("unknown_operation", 404, "unknown_operation")
+        if row["amount"] != amount:
+            logger.warning(
+                "webhook amount mismatch", extra={"payment_id": str(operation_id)}
+            )
+            reject("amount_mismatch", 409, "amount_mismatch")
+        if not record_event(conn):
             RECEIVED.labels("duplicate").inc()
             return {"status": "duplicate"}
-        if event.type.startswith("charge."):
-            new_state = "captured" if data.status == "succeeded" else "declined"
+        if kind == "charge":
+            new_state = "captured" if succeeded else "declined"
             moved = conn.execute(
                 """UPDATE payments SET status=%s,last_error=NULL,updated_at=now()
                 WHERE id=%s AND status='pending' RETURNING id""",
-                (new_state, data.operation_id),
+                (new_state, operation_id),
             ).fetchone()
-            payment_to_finish = data.operation_id if moved else None
+            payment_to_finish = operation_id if moved else None
         else:
-            moved = apply_refund_outcome(
-                conn, row, data.status == "succeeded", source="webhook"
-            )
+            moved = apply_refund_outcome(conn, row, succeeded, source="webhook")
     RECEIVED.labels("applied" if moved else "already_final").inc()
     if payment_to_finish:
         # Closing the bill takes the same session lock as the API and recovery

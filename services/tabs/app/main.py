@@ -1,6 +1,7 @@
 """Tabs & Payments service (owner: Luna).
 
-Tab lifecycle, settlement saga with a simulated payment provider and its signed webhooks.
+Tab lifecycle, settlement saga with a simulated payment provider or Stripe test mode
+(PAYMENT_PROVIDER=stripe), and signed provider webhooks.
 
 Bills, simulated payments and refunds, health probes, metrics and JSON logging.
 """
@@ -21,6 +22,7 @@ from .db import connect
 from .tabs import router
 from .provider import router as provider_router
 from .webhooks import router as webhook_router
+from .stripe_provider import router as stripe_router
 
 SERVICE = "tabs"
 PUB_ID = os.environ.get("PUB_ID", "pub-1")
@@ -64,6 +66,7 @@ app = FastAPI(title=f"{SERVICE} ({PUB_ID})")
 app.include_router(router)
 app.include_router(provider_router)
 app.include_router(webhook_router)
+app.include_router(stripe_router)
 
 
 @app.exception_handler(psycopg.OperationalError)

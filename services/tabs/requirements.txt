@@ -5,3 +5,4 @@ psycopg[binary]==3.3.9
 pika==1.5.0
 httpx==0.28.1
 tenacity==9.2.1
+stripe==12.5.1

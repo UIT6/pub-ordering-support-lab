@@ -14,6 +14,9 @@ x-tabs-env: &tabs-env
   PROVIDER_URL: http://tabs:8000/simulated-provider
   PROVIDER_WEBHOOK_URL: http://tabs:8000/webhooks/provider
   PROVIDER_WEBHOOK_SECRET: ${PROVIDER_WEBHOOK_SECRET:-tabs-webhook-local-dev}
+  PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-simulated}
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
 
 services:
   postgres:
